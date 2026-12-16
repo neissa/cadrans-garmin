@@ -52,6 +52,12 @@ class Face extends WatchUi.WatchFace {
     private var _sprites = [];
     private var _paletteUntil = 0;
     private var _time = null;
+    // Météo relue toutes les 30 min, coucher du soleil une fois par jour ;
+    // tant que la donnée manque, nouvel essai à chaque mise à jour
+    private var _today = null;
+    private var _todayAt = 0;
+    private var _sunset = "--:--";
+    private var _sunsetDay = 0;
     private var _text = null;
 
     function initialize() {
@@ -85,7 +91,7 @@ class Face extends WatchUi.WatchFace {
     function onUpdate(dc as Graphics.Dc) as Void {
         var settings = System.getDeviceSettings();
         var clock = System.getClockTime();
-        var time = formatTime(clock.hour, clock.min, settings.is24Hour);
+        var time = formatTime(clock.hour, clock.min);
         dc.setAntiAlias(true);
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
@@ -108,6 +114,16 @@ class Face extends WatchUi.WatchFace {
             dc.fillRectangle(0, y, 454, 4);
         }
 
+        var now = Time.now().value();
+        if (_today == null || now - _todayAt >= 1800) {
+            _today = readWeather();
+            _todayAt = now;
+        }
+        var day = Time.today().value();
+        if (day != _sunsetDay) {
+            _sunset = sunset();
+            if (!_sunset.equals("--:--")) { _sunsetDay = day; }
+        }
         drawWeather(dc);
 
         dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
@@ -121,7 +137,7 @@ class Face extends WatchUi.WatchFace {
         heartIcon(dc, 155, 315);
         value(dc, 138, 315, heartRate == null ? "--" : heartRate.toString());
         sunIcon(dc, 285, 315, 7);
-        value(dc, 267, 315, sunset(settings.is24Hour));
+        value(dc, 267, 315, _sunset);
         stepsIcon(dc, 155, 357);
         value(dc, 138, 357, steps == null ? "--" : steps.toString());
 
@@ -194,11 +210,8 @@ class Face extends WatchUi.WatchFace {
         WatchUi.requestUpdate();
     }
 
-    private function formatTime(hour, min, is24) as String {
-        if (!is24) {
-            hour = hour % 12;
-            if (hour == 0) { hour = 12; }
-        }
+    // Toujours sur 24 h, quel que soit le réglage de la montre
+    private function formatTime(hour, min) as String {
         return hour.format("%02d") + ":" + min.format("%02d");
     }
 
@@ -208,10 +221,13 @@ class Face extends WatchUi.WatchFace {
     }
 
     // La météo vient du téléphone : "--" tant qu'elle n'est pas synchronisée
-    private function drawWeather(dc as Graphics.Dc) as Void {
-        var now = Weather.getCurrentConditions();
+    private function readWeather() {
         var days = Weather.getDailyForecast();
-        var today = days != null && days.size() > 0 ? days[0] : now;
+        return days != null && days.size() > 0 ? days[0] : Weather.getCurrentConditions();
+    }
+
+    private function drawWeather(dc as Graphics.Dc) as Void {
+        var today = _today;
         var condition = today == null ? null : today.condition;
         var low = today == null ? null : today.lowTemperature;
         var high = today == null ? null : today.highTemperature;
@@ -274,7 +290,7 @@ class Face extends WatchUi.WatchFace {
         dc.fillRectangle(x - 13, y, 30, 12);
     }
 
-    private function sunset(is24) as String {
+    private function sunset() as String {
         var weather = Weather.getCurrentConditions();
         if (weather == null || weather.observationLocationPosition == null) {
             return "--:--";
@@ -284,7 +300,7 @@ class Face extends WatchUi.WatchFace {
             return "--:--";
         }
         var info = Time.Gregorian.info(moment, Time.FORMAT_SHORT);
-        return formatTime(info.hour, info.min, is24);
+        return formatTime(info.hour, info.min);
     }
 
 

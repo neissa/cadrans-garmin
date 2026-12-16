@@ -27,6 +27,10 @@ class Face extends WatchUi.WatchFace {
 
     private var _asleep as Boolean = false;
     private var _white = 0xFFFFFF;
+    // Lever et coucher du soleil calculés une fois par jour
+    private var _sunDay = 0;
+    private var _sunrise = null;
+    private var _sunset = null;
     private var _num = null;
     private var _date = null;
     private var _moon = null;
@@ -104,16 +108,25 @@ class Face extends WatchUi.WatchFace {
 
     // Du coucher au lever du soleil ; 20 h - 7 h tant que la météo n'a pas donné la position
     private function isNight(hour) as Boolean {
-        var weather = Weather.getCurrentConditions();
-        if (weather != null && weather.observationLocationPosition != null) {
-            var now = Time.now();
-            var sunrise = Weather.getSunrise(weather.observationLocationPosition, now);
-            var sunset = Weather.getSunset(weather.observationLocationPosition, now);
-            if (sunrise != null && sunset != null) {
-                return now.value() < sunrise.value() || now.value() > sunset.value();
+        var day = Time.today().value();
+        if (day != _sunDay) {
+            var weather = Weather.getCurrentConditions();
+            if (weather != null && weather.observationLocationPosition != null) {
+                var sunrise = Weather.getSunrise(weather.observationLocationPosition, Time.now());
+                var sunset = Weather.getSunset(weather.observationLocationPosition, Time.now());
+                if (sunrise != null && sunset != null) {
+                    _sunrise = sunrise.value();
+                    _sunset = sunset.value();
+                    _sunDay = day;
+                }
             }
         }
-        return hour >= 20 || hour < 7;
+        if (_sunrise == null) {
+            return hour >= 20 || hour < 7;
+        }
+        // hors du jour calculé (position perdue), on garde les heures de la veille
+        var sinceMidnight = Time.now().value() - day;
+        return sinceMidnight < (_sunrise - _sunDay) || sinceMidnight > (_sunset - _sunDay);
     }
 
     // Grand quantième à deux guichets

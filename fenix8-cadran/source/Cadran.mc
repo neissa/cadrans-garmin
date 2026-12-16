@@ -41,12 +41,7 @@ class CadranView extends WatchUi.WatchFace {
         var settings = System.getDeviceSettings();
         var clock = System.getClockTime();
 
-        var hour = clock.hour;
-        if (!settings.is24Hour) {
-            hour = hour % 12;
-            if (hour == 0) { hour = 12; }
-        }
-        var time = hour.format("%02d") + ":" + clock.min.format("%02d");
+        var time = clock.hour.format("%02d") + ":" + clock.min.format("%02d");
 
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
