@@ -2,12 +2,20 @@
 
 Cadrans Connect IQ pour la fēnix 8 47 mm AMOLED. Tous compilent avec le SDK 9.3.1.
 
-| Dossier | Cadran |
-|---|---|
-| `fenix8-24h` | Une seule aiguille, un tour par 24 h |
-| `fenix8-enfant` | Horloge pour apprendre l'heure |
-| `fenix8-terminal` | Terminal rétro : 5 images en rotation, couleur au choix par appui long |
-| `fenix8-lune` | Phase de lune et grand quantième |
+| Aperçu | Dossier | Cadran |
+|---|---|---|
+| <img src="docs/24h.png" width="220" alt="Une seule aiguille, un tour par 24 h"> | `fenix8-24h` | Une seule aiguille, un tour par 24 h |
+| <img src="docs/enfant.png" width="220" alt="Horloge pour apprendre l'heure"> | `fenix8-enfant` | Horloge pour apprendre l'heure |
+| <img src="docs/terminal.png" width="220" alt="Terminal rétro"> | `fenix8-terminal` | Terminal rétro |
+| <img src="docs/lune.png" width="220" alt="Phase de lune et grand quantième"> | `fenix8-lune` | Phase de lune et grand quantième |
+
+### Terminal rétro
+
+- Météo du jour, date, fréquence cardiaque, coucher du soleil, pas et batterie.
+- Cinq images : une par minute, ou une seule en permanence. La date du prochain vol Starship s'affiche sous la fusée.
+- Appui long sur l'image : anneau de couleurs. Puis appui long sur une couleur pour la choisir, au centre pour changer d'image, sur le texte du haut pour l'affichage en veille (grande heure ou cadran complet).
+
+Les captures viennent du simulateur, avec des valeurs d'exemple.
 
 ## Compiler
 

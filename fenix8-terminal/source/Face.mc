@@ -19,8 +19,9 @@ class App extends Application.AppBase {
     }
 
     function getInitialView() {
-        // prochain vol Starship : demandé toutes les 6 h, via le téléphone
-        Background.registerForTemporalEvent(new Time.Duration(6 * 3600));
+        // prochain vol Starship, via le téléphone : toutes les 6 h, ou 5 min tant qu'aucune date n'est arrivée
+        var wait = Application.Storage.getValue("launch") == null ? 300 : 6 * 3600;
+        Background.registerForTemporalEvent(new Time.Duration(wait));
         var face = new Face();
         return [face, new FaceDelegate(face)];
     }
@@ -30,10 +31,13 @@ class App extends Application.AppBase {
     }
 
     function onBackgroundData(data) {
-        if (data != null) {
+        if (data instanceof Array) {
             Application.Storage.setValue("launch", data);
-            WatchUi.requestUpdate();
+            Background.registerForTemporalEvent(new Time.Duration(6 * 3600));
+        } else {
+            Application.Storage.setValue("launchError", data);  // code HTTP ou liaison téléphone
         }
+        WatchUi.requestUpdate();
     }
 }
 
@@ -61,7 +65,7 @@ class LaunchService extends System.ServiceDelegate {
                 launch = [next["net"], status["id"]];
             }
         }
-        Background.exit(launch);
+        Background.exit(launch == null ? code : launch);
     }
 }
 
@@ -89,11 +93,14 @@ class Face extends WatchUi.WatchFace {
     private const BG = 0x020C18;
     private const CENTER = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
 
+    private const NAMES = ["Licorne", "Starship", "Navette", "T-rex", "Mecano"];
     private const DAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 
     private var _asleep as Boolean = false;
     private var _ink = 0x7FE0FF;
     private var _sprites = [];
+    private var _full = false;  // veille : cadran complet atténué au lieu de la grande heure
+    private var _mode = -1;  // -1 : toutes à la suite, sinon l'image choisie
     private var _digits = [];
     private var _paletteUntil = 0;
     private var _time = null;
@@ -116,6 +123,9 @@ class Face extends WatchUi.WatchFace {
         }
         var saved = Application.Storage.getValue("ink");
         if (saved != null) { _ink = saved; }
+        var mode = Application.Storage.getValue("image");
+        if (mode != null) { _mode = mode; }
+        _full = Application.Storage.getValue("full") == true;
         var ids = [Rez.Drawables.Licorne, Rez.Drawables.Starship, Rez.Drawables.Navette, Rez.Drawables.Trex, Rez.Drawables.Mascotte];
         for (var i = 0; i < ids.size(); i++) {
             _sprites.add(WatchUi.loadResource(ids[i]));
@@ -146,7 +156,8 @@ class Face extends WatchUi.WatchFace {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
 
-        if (_asleep && settings.requiresBurnInProtection) {
+        var lowPower = _asleep && settings.requiresBurnInProtection;
+        if (lowPower && !_full) {
             var shift = (clock.min % 5 - 2) * 8;
             dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
             thinTime(dc, 227 + shift, 227 + shift, time);
@@ -154,14 +165,19 @@ class Face extends WatchUi.WatchFace {
         }
 
         if (Time.now().value() < _paletteUntil) {
-            drawPalette(dc, time, clock.min);
+            drawPalette(dc, clock.min);
             return;
         }
 
-        // Fond à lignes de balayage
-        dc.setColor(BG, Graphics.COLOR_TRANSPARENT);
-        for (var y = 0; y < 454; y += 6) {
-            dc.fillRectangle(0, y, 454, 4);
+        var ink = _ink;
+        if (lowPower) {
+            _ink = (ink >> 1) & 0x7F7F7F;  // demi-luminosité, rétablie en fin de dessin
+        } else {
+            // Fond à lignes de balayage
+            dc.setColor(BG, Graphics.COLOR_TRANSPARENT);
+            for (var y = 0; y < 454; y += 6) {
+                dc.fillRectangle(0, y, 454, 4);
+            }
         }
 
         var now = Time.now().value();
@@ -188,14 +204,15 @@ class Face extends WatchUi.WatchFace {
         value(dc, 122, 312, heartRate == null ? "--" : heartRate.toString());
         sunIcon(dc, 270, 312, 7);
         value(dc, 251, 312, _sunset);
-        // pas : nombre et icône centrés ensemble sur l'écran, comme la batterie
+        // pas : centrés sous la ligne du dessus, du début des battements au bout du soleil (x = 286)
+        var left = 122 - dc.getTextWidthInPixels(heartRate == null ? "--" : heartRate.toString(), _text);
         var count = steps == null ? "--" : steps.toString();
-        var right = 227 + (dc.getTextWidthInPixels(count, _text) - 36) / 2;
+        var right = (left + 286) / 2 + (dc.getTextWidthInPixels(count, _text) - 36) / 2;
         value(dc, right, 357, count);
         stepsIcon(dc, right + 23, 357);
 
         drawSprite(dc, 358, 248, clock.min);
-        if (clock.min % _sprites.size() == 1) {  // 1 = Starship
+        if (spriteIndex(clock.min) == 1) {  // 1 = Starship
             drawLaunch(dc);
         }
         dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
@@ -203,6 +220,7 @@ class Face extends WatchUi.WatchFace {
         dc.fillRectangle(305, 404, 50, 4);
         batteryIcon(dc, 190, 406);
         value(dc, 285, 406, System.getSystemStats().battery.format("%d") + "%");
+        _ink = ink;
     }
 
     // Mesure en direct, sinon la dernière enregistrée par la montre
@@ -218,16 +236,25 @@ class Face extends WatchUi.WatchFace {
         return null;
     }
 
-    // Une image différente à chaque minute, teintée à la couleur d'accent
+    private function spriteIndex(min) {
+        return _mode < 0 ? min % _sprites.size() : _mode;
+    }
+
+    // Image choisie (ou une différente à chaque minute), teintée à la couleur d'accent
     private function drawSprite(dc as Graphics.Dc, x, y, min) as Void {
-        var sprite = _sprites[min % _sprites.size()];
+        var sprite = _sprites[spriteIndex(min)];
         dc.drawBitmap2(x - sprite.getWidth() / 2, y - sprite.getHeight() / 2, sprite, {:tintColor => _ink});
     }
 
     // Date locale "JJ/MM" sous la fusée ; "?" tant que la date n'est pas confirmée (statut 1)
     private function drawLaunch(dc as Graphics.Dc) as Void {
         var launch = Application.Storage.getValue("launch") as Array?;
-        if (launch == null) { return; }
+        dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
+        if (launch == null) {
+            var error = Application.Storage.getValue("launchError");
+            dc.drawText(342, 368, _text, error == null ? "--/--" : "err " + error, CENTER);
+            return;
+        }
         var net = launch[0] as String;  // "2026-12-20T21:00:00Z"
         var moment = Time.Gregorian.moment({
             :year => net.substring(0, 4).toNumber(), :month => net.substring(5, 7).toNumber(), :day => net.substring(8, 10).toNumber(),
@@ -236,7 +263,6 @@ class Face extends WatchUi.WatchFace {
         // une date passée depuis plus d'un jour n'est plus "le prochain vol"
         if (moment.value() < Time.now().value() - 86400) { return; }
         var date = Time.Gregorian.info(moment, Time.FORMAT_SHORT);
-        dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
         dc.drawText(358, 368, _text, date.day.format("%02d") + "/" + date.month.format("%02d") + (launch[1] == 1 ? "" : "?"), CENTER);
     }
 
@@ -245,7 +271,7 @@ class Face extends WatchUi.WatchFace {
         return [227 + Math.sin(a) * 188, 227 - Math.cos(a) * 188];
     }
 
-    private function drawPalette(dc as Graphics.Dc, time, min) as Void {
+    private function drawPalette(dc as Graphics.Dc, min) as Void {
         for (var i = 0; i < PALETTE.size(); i++) {
             var c = swatch(i);
             dc.setColor(PALETTE[i], Graphics.COLOR_TRANSPARENT);
@@ -257,15 +283,32 @@ class Face extends WatchUi.WatchFace {
             }
         }
         dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(227, 108, _text, time, CENTER);
-        drawSprite(dc, 227, 235, min);
-        dc.drawText(227, 346, _text, "Appui long", CENTER);
+        dc.drawText(227, 118, _text, _full ? "Veille: cadran" : "Veille: heure", CENTER);
+        drawSprite(dc, 227, 242, min);
+        dc.drawText(227, 362, _text, _mode < 0 ? "Toutes" : NAMES[_mode], CENTER);
     }
 
-    // Appui long sur l'image : ouvre l'anneau. Appui long sur une couleur : la valide.
+    // Appui long sur l'image : ouvre l'anneau. Au centre : image suivante. Sur une couleur : la valide.
     function press(x, y) as Void {
         var now = Time.now().value();
         if (now < _paletteUntil) {
+            // texte du haut : choix de l'affichage en veille
+            if (y > 95 && y < 140 && x > 127 && x < 327) {
+                _full = !_full;
+                Application.Storage.setValue("full", _full);
+                _paletteUntil = now + 20;
+                WatchUi.requestUpdate();
+                return;
+            }
+            var cx = x - 227;
+            var cy = y - 227;
+            if (cx * cx + cy * cy <= 100 * 100) {
+                _mode = _mode + 1 < _sprites.size() ? _mode + 1 : -1;
+                Application.Storage.setValue("image", _mode);
+                _paletteUntil = now + 20;
+                WatchUi.requestUpdate();
+                return;
+            }
             for (var i = 0; i < PALETTE.size(); i++) {
                 var c = swatch(i);
                 var dx = x - c[0];
@@ -287,7 +330,7 @@ class Face extends WatchUi.WatchFace {
         return hour.format("%02d") + ":" + min.format("%02d");
     }
 
-    // "HH:MM" en Palatino au contour fin (images d0 à d9, d10 = deux-points), centré sur (cx, cy)
+    // "HH:MM" en Segoe UI Light (images d0 à d9, d10 = deux-points), centré sur (cx, cy)
     private function thinTime(dc as Graphics.Dc, cx, cy, time) as Void {
         var chars = time.toCharArray();
         var glyphs = [];
