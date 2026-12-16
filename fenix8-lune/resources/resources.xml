@@ -4,5 +4,8 @@
     </strings>
     <drawables>
         <bitmap id="LauncherIcon" filename="icon.svg"/>
+        <bitmap id="Moon" filename="moon.png" packingFormat="png"/>
+        <bitmap id="Sky" filename="sky.png" packingFormat="png"/>
+        <bitmap id="Silver" filename="silver.png" packingFormat="png"/>
     </drawables>
 </resources>

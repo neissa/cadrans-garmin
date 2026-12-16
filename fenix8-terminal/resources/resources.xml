@@ -4,5 +4,10 @@
     </strings>
     <drawables>
         <bitmap id="LauncherIcon" filename="icon.svg"/>
+        <bitmap id="Licorne" filename="licorne.png" packingFormat="png"/>
+        <bitmap id="Starship" filename="starship.png" packingFormat="png"/>
+        <bitmap id="Navette" filename="navette.png" packingFormat="png"/>
+        <bitmap id="Trex" filename="trex.png" packingFormat="png"/>
+        <bitmap id="Mascotte" filename="mascotte.png" packingFormat="png"/>
     </drawables>
 </resources>

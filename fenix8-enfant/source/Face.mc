@@ -142,7 +142,12 @@ class Face extends WatchUi.WatchFace {
 
     // Aiguille noire large avec son nom écrit dessus
     private function drawHand(dc as Graphics.Dc, turn, length, width, label) as Void {
-        line(dc, turn, -30, length, width, Graphics.COLOR_BLACK);
+        // Noir translucide : les chiffres et les textes restent lisibles dessous
+        var x = Math.sin(turn * 2 * Math.PI);
+        var y = -Math.cos(turn * 2 * Math.PI);
+        dc.setStroke(Graphics.createColor(120, 0, 0, 0));
+        dc.setPenWidth(width);
+        dc.drawLine(C - x * 30, C - y * 30, C + x * length, C + y * length);
         if (_tiny instanceof Graphics.VectorFont) {
             var deg = (turn * 360).toNumber();
             var angle = deg > 180 ? 270 - deg : 90 - deg;

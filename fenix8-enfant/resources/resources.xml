@@ -1,6 +1,6 @@
 <resources>
     <strings>
-        <string id="AppName">Apprendre l'heure</string>
+        <string id="AppName">Apprendre l’heure</string>
     </strings>
     <drawables>
         <bitmap id="LauncherIcon" filename="icon.svg"/>

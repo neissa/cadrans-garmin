@@ -5,6 +5,7 @@ import Toybox.Math;
 import Toybox.System;
 import Toybox.Time;
 import Toybox.WatchUi;
+import Toybox.Weather;
 
 class App extends Application.AppBase {
     function initialize() {
@@ -20,17 +21,25 @@ class App extends Application.AppBase {
 class Face extends WatchUi.WatchFace {
     private const C = 227;
     private const MOON_Y = 328;
-    private const DIAL = 0x070B24;
+    private const SILVER = 0xB8BCC4;
+    private const LUME = 0x7CFF9E;
     private const CENTER = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
 
     private var _asleep as Boolean = false;
+    private var _white = 0xFFFFFF;
     private var _num = null;
     private var _date = null;
+    private var _moon = null;
+    private var _sky = null;
+    private var _silver = null;
 
     function initialize() {
         WatchFace.initialize();
         _num = font("RobotoCondensedBold", 24);
         _date = font("RobotoRegular", 60);
+        _moon = WatchUi.loadResource(Rez.Drawables.Moon);
+        _sky = WatchUi.loadResource(Rez.Drawables.Sky);
+        _silver = new Graphics.BitmapTexture({:bitmap => WatchUi.loadResource(Rez.Drawables.Silver)});
     }
 
     private function font(face, size) {
@@ -49,6 +58,7 @@ class Face extends WatchUi.WatchFace {
 
     function onUpdate(dc as Graphics.Dc) as Void {
         var clock = System.getClockTime();
+        _white = isNight(clock.hour) ? LUME : 0xFFFFFF;
         var minute = clock.min / 60.0;
         var hour = (clock.hour % 12 + minute) / 12.0;
         dc.setAntiAlias(true);
@@ -56,46 +66,30 @@ class Face extends WatchUi.WatchFace {
         dc.clear();
 
         if (_asleep && System.getDeviceSettings().requiresBurnInProtection) {
-            line(dc, C, hour, 50, 120, 3, Graphics.COLOR_DK_GRAY);
-            line(dc, C, minute, 50, 190, 2, Graphics.COLOR_DK_GRAY);
+            line(dc, C, hour, 50, 120, 3, _white == LUME ? 0x1F7A45 : Graphics.COLOR_DK_GRAY);
+            line(dc, C, minute, 50, 190, 2, _white == LUME ? 0x1F7A45 : Graphics.COLOR_DK_GRAY);
             return;
         }
 
-        dc.setColor(DIAL, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(C, C, C);
-        drawStars(dc);
+        dc.drawBitmap(0, 0, _sky);
         drawRing(dc);
         drawDate(dc);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(322, C, Graphics.FONT_XTINY, "MOONPHASE", CENTER);
         drawMoon(dc, clock.sec);
 
-        hand(dc, hour, 130, 9);
-        hand(dc, minute, 188, 7);
-        dc.setColor(0xC8CCD4, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(C, C, 10);
-    }
-
-    // Semis pseudo-aléatoire à graine fixe : le même ciel à chaque rafraîchissement
-    private function drawStars(dc as Graphics.Dc) as Void {
-        var seed = 1;
-        var colors = [0x3D4C8C, 0x6B7FD0, 0xC9D2FF];
-        for (var i = 0; i < 500; i++) {
-            seed = (seed * 75 + 74) % 65537;
-            var x = seed % 454;
-            seed = (seed * 75 + 74) % 65537;
-            var y = seed % 454;
-            dc.setColor(colors[i % 3], Graphics.COLOR_TRANSPARENT);
-            dc.fillRectangle(x, y, i % 11 == 0 ? 3 : 2, i % 11 == 0 ? 3 : 2);
-        }
+        hand(dc, hour, 129, 79);
+        hand(dc, minute, 191, 109);
+        dc.setColor(SILVER, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(C, C, 7);
+        dc.setColor(0x50545C, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(C, C, 2);
     }
 
     private function drawRing(dc as Graphics.Dc) as Void {
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_white, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
         dc.drawCircle(C, C, 195);
         for (var i = 1; i <= 12; i++) {
-            line(dc, C, i / 12.0, 188, 196, 12, Graphics.COLOR_WHITE);
+            marker(dc, i / 12.0);
             var text = (i * 5).format("%02d");
             var a = i * Math.PI / 6;
             var x = C + Math.sin(a) * 212;
@@ -108,14 +102,28 @@ class Face extends WatchUi.WatchFace {
         }
     }
 
+    // Du coucher au lever du soleil ; 20 h - 7 h tant que la météo n'a pas donné la position
+    private function isNight(hour) as Boolean {
+        var weather = Weather.getCurrentConditions();
+        if (weather != null && weather.observationLocationPosition != null) {
+            var now = Time.now();
+            var sunrise = Weather.getSunrise(weather.observationLocationPosition, now);
+            var sunset = Weather.getSunset(weather.observationLocationPosition, now);
+            if (sunrise != null && sunset != null) {
+                return now.value() < sunrise.value() || now.value() > sunset.value();
+            }
+        }
+        return hour >= 20 || hour < 7;
+    }
+
     // Grand quantième à deux guichets
     private function drawDate(dc as Graphics.Dc) as Void {
         var day = Time.Gregorian.info(Time.now(), Time.FORMAT_SHORT).day.format("%02d");
         for (var i = 0; i < 2; i++) {
             var x = 182 + i * 46;
-            dc.setColor(0xB8BCC4, Graphics.COLOR_TRANSPARENT);
+            dc.setFill(_silver);
             dc.fillRectangle(x, 80, 44, 62);
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(_white, Graphics.COLOR_TRANSPARENT);
             dc.fillRectangle(x + 4, 84, 36, 54);
             dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
             dc.drawText(x + 22, 111, _date != null ? _date : Graphics.FONT_MEDIUM, day.substring(i, i + 1), CENTER);
@@ -133,54 +141,73 @@ class Face extends WatchUi.WatchFace {
     private function drawMoon(dc as Graphics.Dc, sec) as Void {
         var phase = moonPhase();
         var edge = Math.cos(phase * 2 * Math.PI);
-        var r = 36;
+        var r = 52;
 
         dc.setColor(0x15245C, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(C, MOON_Y, 72);
-        dc.setColor(0xE0B84A, Graphics.COLOR_TRANSPARENT);
-        var starsX = [-52, -34, -16, 18, 40, 54, -46, 48];
-        var starsY = [-20, -44, -56, -54, -42, -14, 18, 20];
-        for (var i = 0; i < starsX.size(); i++) {
-            dc.fillCircle(C + starsX[i], MOON_Y + starsY[i], 3);
-        }
+        dc.drawBitmap(C - r, MOON_Y - r, _moon);
 
-        // Forme réelle de la phase, ligne par ligne (vue de l'hémisphère nord)
+        // Ombre de la phase sur la photo, ligne par ligne (vue de l'hémisphère nord)
+        dc.setAntiAlias(false);
+        dc.setStroke(Graphics.createColor(215, 7, 11, 36));
         dc.setPenWidth(1);
         for (var dy = -r; dy <= r; dy++) {
             var half = Math.sqrt(r * r - dy * dy);
-            var from = phase < 0.5 ? half * edge : -half;
-            var to = phase < 0.5 ? half : -half * edge;
+            var from = phase < 0.5 ? -half : -half * edge;
+            var to = phase < 0.5 ? half * edge : half;
             if (to - from >= 1) {
                 dc.drawLine(C + from, MOON_Y + dy, C + to, MOON_Y + dy);
             }
         }
+        dc.setAntiAlias(true);
 
         // Couronne pointillée et petite seconde
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_white == LUME ? LUME : Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         for (var i = 0; i < 60; i++) {
             var a = i * Math.PI / 30;
             dc.fillCircle(C + Math.sin(a) * 76, MOON_Y - Math.cos(a) * 76, i % 5 == 0 ? 3 : 1);
         }
         if (!_asleep) {
-            line(dc, MOON_Y, sec / 60.0, -28, 70, 3, 0xC8CCD4);
+            line(dc, MOON_Y, sec / 60.0, -28, 70, 3, SILVER);
         }
-        dc.setColor(0xC8CCD4, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(SILVER, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(C, MOON_Y, 6);
     }
 
-    // Aiguille effilée avec son filet luminescent
-    private function hand(dc as Graphics.Dc, turn, length, width) as Void {
+    // Aiguille « dauphine », proportions relevées sur la photo de référence
+    private function hand(dc as Graphics.Dc, turn, length, lumeEnd) as Void {
         var a = turn * 2 * Math.PI;
         var sin = Math.sin(a);
         var cos = Math.cos(a);
-        dc.setColor(0xC8CCD4, Graphics.COLOR_TRANSPARENT);
+        dc.setFill(_silver);
         dc.fillPolygon([
-            [C + sin * length, C - cos * length],
-            [C + cos * width, C + sin * width],
-            [C - sin * 28, C + cos * 28],
-            [C - cos * width, C - sin * width]
+            point(sin, cos, length, 0),
+            point(sin, cos, 18, 10),
+            point(sin, cos, -36, 3),
+            point(sin, cos, -36, -3),
+            point(sin, cos, 18, -10)
         ]);
-        line(dc, C, turn, length * 0.3, length * 0.75, 3, Graphics.COLOR_WHITE);
+        // trait luminescent, centré sur l'aiguille
+        dc.setColor(_white, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon([
+            point(sin, cos, 20, 2.5),
+            point(sin, cos, lumeEnd, 2.5),
+            point(sin, cos, lumeEnd, -2.5),
+            point(sin, cos, 20, -2.5)
+        ]);
+    }
+
+    // Point à la distance d du centre le long de l'aiguille, décalé de side sur le côté
+    private function point(sin, cos, d, side) {
+        return [C + sin * d + cos * side, C - cos * d + sin * side];
+    }
+
+    // Index rectangulaire à angles droits, aligné sur le rayon
+    private function marker(dc as Graphics.Dc, turn) as Void {
+        var sin = Math.sin(turn * 2 * Math.PI);
+        var cos = Math.cos(turn * 2 * Math.PI);
+        dc.setColor(_white, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon([point(sin, cos, 187, -9), point(sin, cos, 197, -9), point(sin, cos, 197, 9), point(sin, cos, 187, 9)]);
     }
 
     // Trait radial autour de (C, cy) : turn est la fraction de tour depuis le haut
