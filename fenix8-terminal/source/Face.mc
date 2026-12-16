@@ -330,7 +330,7 @@ class Face extends WatchUi.WatchFace {
         return hour.format("%02d") + ":" + min.format("%02d");
     }
 
-    // "HH:MM" en Segoe UI Light (images d0 à d9, d10 = deux-points), centré sur (cx, cy)
+    // "HH:MM" en Open Sans Light (images d0 à d9, d10 = deux-points), centré sur (cx, cy)
     private function thinTime(dc as Graphics.Dc, cx, cy, time) as Void {
         var chars = time.toCharArray();
         var glyphs = [];
