@@ -1,0 +1,8 @@
+<resources>
+    <strings>
+        <string id="AppName">Terminal rétro</string>
+    </strings>
+    <drawables>
+        <bitmap id="LauncherIcon" filename="icon.svg"/>
+    </drawables>
+</resources>

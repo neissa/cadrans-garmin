@@ -1,0 +1,8 @@
+<resources>
+    <strings>
+        <string id="AppName">Mon cadran</string>
+    </strings>
+    <drawables>
+        <bitmap id="LauncherIcon" filename="icon.svg"/>
+    </drawables>
+</resources>

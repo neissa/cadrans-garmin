@@ -1,0 +1,10 @@
+# Compilation
+bin/
+gen/
+*.prg
+*.iq
+
+# Clé développeur Garmin : ne jamais la publier
+developer_key*
+*.der
+*.pem
