@@ -1,7 +1,10 @@
 import Toybox.Activity;
 import Toybox.ActivityMonitor;
 import Toybox.Application;
+import Toybox.Background;
+import Toybox.Communications;
 import Toybox.Math;
+import Toybox.Position;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
@@ -9,14 +12,56 @@ import Toybox.Time;
 import Toybox.WatchUi;
 import Toybox.Weather;
 
+(:background)
 class App extends Application.AppBase {
     function initialize() {
         AppBase.initialize();
     }
 
     function getInitialView() {
+        // prochain vol Starship : demandé toutes les 6 h, via le téléphone
+        Background.registerForTemporalEvent(new Time.Duration(6 * 3600));
         var face = new Face();
         return [face, new FaceDelegate(face)];
+    }
+
+    function getServiceDelegate() {
+        return [new LaunchService()];
+    }
+
+    function onBackgroundData(data) {
+        if (data != null) {
+            Application.Storage.setValue("launch", data);
+            WatchUi.requestUpdate();
+        }
+    }
+}
+
+// Tâche de fond : [date du lancement, statut] ; base publique Launch Library 2, sans clé
+(:background)
+class LaunchService extends System.ServiceDelegate {
+    function initialize() {
+        ServiceDelegate.initialize();
+    }
+
+    function onTemporalEvent() {
+        Communications.makeWebRequest("https://ll.thespacedevs.com/2.2.0/launch/upcoming/",
+            {"search" => "Starship", "limit" => 1, "mode" => "list"},
+            {:method => Communications.HTTP_REQUEST_METHOD_GET, :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON},
+            method(:onReceive));
+    }
+
+    function onReceive(code as Number, data as Dictionary or String or Null) as Void {
+        var launch = null;
+        if (code == 200 && data instanceof Dictionary) {
+            var results = data["results"] as Array?;
+            if (results != null && results.size() > 0) {
+                var next = results[0] as Dictionary;
+                var status = next["status"] as Dictionary;
+                launch = [next["net"], status["id"]];
+            }
+        }
+        Background.exit(launch);
     }
 }
 
@@ -41,7 +86,6 @@ class Face extends WatchUi.WatchFace {
     // Pastels proposés ; les trois premiers sont les roses
     private const PALETTE = [0xFFB3C6, 0xFF85A8, 0xF4C2E8, 0xFFA8A0, 0xFFC9A3, 0xFFF0A6,
                              0xC9F5A6, 0xA6F0CE, 0x7FE0FF, 0xA9C4FF, 0xCBB6FF, 0xF2F2F7];
-    private const DIM = 0x17405C;
     private const BG = 0x020C18;
     private const CENTER = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
 
@@ -50,6 +94,7 @@ class Face extends WatchUi.WatchFace {
     private var _asleep as Boolean = false;
     private var _ink = 0x7FE0FF;
     private var _sprites = [];
+    private var _digits = [];
     private var _paletteUntil = 0;
     private var _time = null;
     // Météo relue toutes les 30 min, coucher du soleil une fois par jour ;
@@ -64,6 +109,11 @@ class Face extends WatchUi.WatchFace {
         WatchFace.initialize();
         _time = font(112, Graphics.FONT_NUMBER_HOT);
         _text = font(36, Graphics.FONT_TINY);
+        var digits = [Rez.Drawables.D0, Rez.Drawables.D1, Rez.Drawables.D2, Rez.Drawables.D3, Rez.Drawables.D4, Rez.Drawables.D5,
+                      Rez.Drawables.D6, Rez.Drawables.D7, Rez.Drawables.D8, Rez.Drawables.D9, Rez.Drawables.D10];
+        for (var i = 0; i < digits.size(); i++) {
+            _digits.add(WatchUi.loadResource(digits[i]));
+        }
         var saved = Application.Storage.getValue("ink");
         if (saved != null) { _ink = saved; }
         var ids = [Rez.Drawables.Licorne, Rez.Drawables.Starship, Rez.Drawables.Navette, Rez.Drawables.Trex, Rez.Drawables.Mascotte];
@@ -98,8 +148,8 @@ class Face extends WatchUi.WatchFace {
 
         if (_asleep && settings.requiresBurnInProtection) {
             var shift = (clock.min % 5 - 2) * 8;
-            dc.setColor(DIM, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(227 + shift, 227 + shift, _time, time, CENTER);
+            dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
+            thinTime(dc, 227 + shift, 227 + shift, time);
             return;
         }
 
@@ -127,21 +177,27 @@ class Face extends WatchUi.WatchFace {
         drawWeather(dc);
 
         dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(170, 205, _time, time, CENTER);
+        dc.drawText(150, 205, _time, time, CENTER);
         // day_of_week numérique : 1 = dimanche
         var date = Time.Gregorian.info(Time.now(), Time.FORMAT_SHORT);
-        dc.drawText(188, 270, _text, DAYS[date.day_of_week - 1] + " " + date.day.format("%02d") + "/" + date.month.format("%02d"), CENTER);
+        dc.drawText(156, 270, _text, DAYS[date.day_of_week - 1] + " " + date.day.format("%02d") + "/" + date.month.format("%02d"), CENTER);
 
         var heartRate = readHeartRate();
         var steps = ActivityMonitor.getInfo().steps;
-        heartIcon(dc, 155, 315);
-        value(dc, 138, 315, heartRate == null ? "--" : heartRate.toString());
-        sunIcon(dc, 285, 315, 7);
-        value(dc, 267, 315, _sunset);
-        stepsIcon(dc, 155, 357);
-        value(dc, 138, 357, steps == null ? "--" : steps.toString());
+        heartIcon(dc, 148, 312);
+        value(dc, 122, 312, heartRate == null ? "--" : heartRate.toString());
+        sunIcon(dc, 270, 312, 7);
+        value(dc, 251, 312, _sunset);
+        // pas : nombre et icône centrés ensemble sur l'écran, comme la batterie
+        var count = steps == null ? "--" : steps.toString();
+        var right = 227 + (dc.getTextWidthInPixels(count, _text) - 36) / 2;
+        value(dc, right, 357, count);
+        stepsIcon(dc, right + 23, 357);
 
-        drawSprite(dc, 352, 252, clock.min);
+        drawSprite(dc, 358, 248, clock.min);
+        if (clock.min % _sprites.size() == 1) {  // 1 = Starship
+            drawLaunch(dc);
+        }
         dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(105, 404, 50, 4);
         dc.fillRectangle(305, 404, 50, 4);
@@ -166,6 +222,22 @@ class Face extends WatchUi.WatchFace {
     private function drawSprite(dc as Graphics.Dc, x, y, min) as Void {
         var sprite = _sprites[min % _sprites.size()];
         dc.drawBitmap2(x - sprite.getWidth() / 2, y - sprite.getHeight() / 2, sprite, {:tintColor => _ink});
+    }
+
+    // Date locale "JJ/MM" sous la fusée ; "?" tant que la date n'est pas confirmée (statut 1)
+    private function drawLaunch(dc as Graphics.Dc) as Void {
+        var launch = Application.Storage.getValue("launch") as Array?;
+        if (launch == null) { return; }
+        var net = launch[0] as String;  // "2026-12-20T21:00:00Z"
+        var moment = Time.Gregorian.moment({
+            :year => net.substring(0, 4).toNumber(), :month => net.substring(5, 7).toNumber(), :day => net.substring(8, 10).toNumber(),
+            :hour => net.substring(11, 13).toNumber(), :minute => net.substring(14, 16).toNumber()
+        });
+        // une date passée depuis plus d'un jour n'est plus "le prochain vol"
+        if (moment.value() < Time.now().value() - 86400) { return; }
+        var date = Time.Gregorian.info(moment, Time.FORMAT_SHORT);
+        dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(358, 368, _text, date.day.format("%02d") + "/" + date.month.format("%02d") + (launch[1] == 1 ? "" : "?"), CENTER);
     }
 
     private function swatch(i) {
@@ -204,7 +276,7 @@ class Face extends WatchUi.WatchFace {
                 }
             }
             _paletteUntil = 0;
-        } else if (x > 290 && y > 160 && y < 345) {
+        } else if (x > 280 && y > 140 && y < 360) {
             _paletteUntil = now + 20;
         }
         WatchUi.requestUpdate();
@@ -213,6 +285,23 @@ class Face extends WatchUi.WatchFace {
     // Toujours sur 24 h, quel que soit le réglage de la montre
     private function formatTime(hour, min) as String {
         return hour.format("%02d") + ":" + min.format("%02d");
+    }
+
+    // "HH:MM" en Palatino au contour fin (images d0 à d9, d10 = deux-points), centré sur (cx, cy)
+    private function thinTime(dc as Graphics.Dc, cx, cy, time) as Void {
+        var chars = time.toCharArray();
+        var glyphs = [];
+        var width = 0;
+        for (var i = 0; i < chars.size(); i++) {
+            var glyph = _digits[chars[i] == ':' ? 10 : chars[i].toNumber() - 48];
+            glyphs.add(glyph);
+            width += glyph.getWidth();
+        }
+        var x = cx - width / 2;
+        for (var i = 0; i < glyphs.size(); i++) {
+            dc.drawBitmap2(x, cy - glyphs[i].getHeight() / 2, glyphs[i], {:tintColor => _ink});
+            x += glyphs[i].getWidth();
+        }
     }
 
     private function value(dc as Graphics.Dc, x, y, text) as Void {
@@ -232,11 +321,11 @@ class Face extends WatchUi.WatchFace {
         var low = today == null ? null : today.lowTemperature;
         var high = today == null ? null : today.highTemperature;
 
-        weatherIcon(dc, 227, 62, condition);
+        weatherIcon(dc, 227, 50, condition);
         dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(227, 123, _text, degrees(low) + " / " + degrees(high), CENTER);
-        dc.fillRectangle(80, 123, 60, 4);
-        dc.fillRectangle(314, 123, 60, 4);
+        dc.drawText(227, 103, _text, degrees(low) + " / " + degrees(high), CENTER);
+        dc.fillRectangle(80, 103, 60, 4);
+        dc.fillRectangle(314, 103, 60, 4);
     }
 
     private function degrees(celsius) as String {
@@ -290,12 +379,28 @@ class Face extends WatchUi.WatchFace {
         dc.fillRectangle(x - 13, y, 30, 12);
     }
 
-    private function sunset() as String {
+    // Position de la météo, sinon de la dernière activité GPS, sinon la dernière mémorisée
+    private function position() {
         var weather = Weather.getCurrentConditions();
-        if (weather == null || weather.observationLocationPosition == null) {
+        var position = weather == null ? null : weather.observationLocationPosition;
+        if (position == null) {
+            var activity = Activity.getActivityInfo();
+            position = activity == null ? null : activity.currentLocation;
+        }
+        if (position != null) {
+            Application.Storage.setValue("position", position.toDegrees());
+            return position;
+        }
+        var saved = Application.Storage.getValue("position") as Array?;
+        return saved == null ? null : new Position.Location({:latitude => saved[0], :longitude => saved[1], :format => :degrees});
+    }
+
+    private function sunset() as String {
+        var position = position();
+        if (position == null) {
             return "--:--";
         }
-        var moment = Weather.getSunset(weather.observationLocationPosition, Time.now());
+        var moment = Weather.getSunset(position, Time.now());
         if (moment == null) {
             return "--:--";
         }

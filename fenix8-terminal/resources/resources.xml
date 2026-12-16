@@ -9,5 +9,16 @@
         <bitmap id="Navette" filename="navette.png" packingFormat="png"/>
         <bitmap id="Trex" filename="trex.png" packingFormat="png"/>
         <bitmap id="Mascotte" filename="mascotte.png" packingFormat="png"/>
+        <bitmap id="D0" filename="d0.png" packingFormat="png"/>
+        <bitmap id="D1" filename="d1.png" packingFormat="png"/>
+        <bitmap id="D2" filename="d2.png" packingFormat="png"/>
+        <bitmap id="D3" filename="d3.png" packingFormat="png"/>
+        <bitmap id="D4" filename="d4.png" packingFormat="png"/>
+        <bitmap id="D5" filename="d5.png" packingFormat="png"/>
+        <bitmap id="D6" filename="d6.png" packingFormat="png"/>
+        <bitmap id="D7" filename="d7.png" packingFormat="png"/>
+        <bitmap id="D8" filename="d8.png" packingFormat="png"/>
+        <bitmap id="D9" filename="d9.png" packingFormat="png"/>
+        <bitmap id="D10" filename="d10.png" packingFormat="png"/>
     </drawables>
 </resources>
