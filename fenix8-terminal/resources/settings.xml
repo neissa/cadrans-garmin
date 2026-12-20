@@ -1,0 +1,8 @@
+<settings>
+    <setting propertyKey="@Properties.eventName" title="@Strings.EventName">
+        <settingConfig type="alphaNumeric" maxLength="8"/>
+    </setting>
+    <setting propertyKey="@Properties.eventDate" title="@Strings.EventDate">
+        <settingConfig type="alphaNumeric" maxLength="10"/>
+    </setting>
+</settings>

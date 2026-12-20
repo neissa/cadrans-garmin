@@ -90,7 +90,7 @@ class Face extends WatchUi.WatchFace {
     // Pastels proposés ; les trois premiers sont les roses
     private const PALETTE = [0xFFB3C6, 0xFF85A8, 0xF4C2E8, 0xFFA8A0, 0xFFC9A3, 0xFFF0A6,
                              0xC9F5A6, 0xA6F0CE, 0x7FE0FF, 0xA9C4FF, 0xCBB6FF, 0xF2F2F7];
-    private const BG = 0x020C18;
+    private const BG = 0x071A2C;  // bandes de fond, assez claires pour se voir sur l'AMOLED
     private const CENTER = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
 
     private const NAMES = ["Licorne", "Starship", "Navette", "T-rex", "Mecano"];
@@ -111,11 +111,13 @@ class Face extends WatchUi.WatchFace {
     private var _sunset = "--:--";
     private var _sunsetDay = 0;
     private var _text = null;
+    private var _small = null;
 
     function initialize() {
         WatchFace.initialize();
         _time = font(112, Graphics.FONT_NUMBER_HOT);
         _text = font(36, Graphics.FONT_TINY);
+        _small = font(26, Graphics.FONT_XTINY);
         var digits = [Rez.Drawables.D0, Rez.Drawables.D1, Rez.Drawables.D2, Rez.Drawables.D3, Rez.Drawables.D4, Rez.Drawables.D5,
                       Rez.Drawables.D6, Rez.Drawables.D7, Rez.Drawables.D8, Rez.Drawables.D9, Rez.Drawables.D10];
         for (var i = 0; i < digits.size(); i++) {
@@ -220,7 +222,32 @@ class Face extends WatchUi.WatchFace {
         dc.fillRectangle(305, 404, 50, 4);
         batteryIcon(dc, 190, 406);
         value(dc, 285, 406, System.getSystemStats().battery.format("%d") + "%");
+        drawCountdown(dc);
         _ink = ink;
+    }
+
+    // Compte à rebours réglé dans Garmin Connect : nom et date "JJ/MM/AAAA" ; rien tant qu'il n'est pas réglé ou une fois passé
+    private function drawCountdown(dc as Graphics.Dc) as Void {
+        var parts = split(Application.Properties.getValue("eventDate") as String);
+        if (parts == null) { return; }
+        var today = Time.Gregorian.info(Time.now(), Time.FORMAT_SHORT);
+        var days = (Time.Gregorian.moment({:year => parts[2], :month => parts[1], :day => parts[0]}).value()
+                    - Time.Gregorian.moment({:year => today.year, :month => today.month, :day => today.day}).value()) / 86400;
+        if (days < 0) { return; }
+        var name = Application.Properties.getValue("eventName") as String;
+        if (name.length() > 8) { name = name.substring(0, 8); }
+        dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(227, 432, _small, (name.length() > 0 ? name + " " : "") + "J-" + days, CENTER);
+    }
+
+    // "JJ/MM/AAAA" -> [jour, mois, année], ou null si la saisie est invalide
+    private function split(text as String?) as Array<Number>? {
+        if (text == null || text.length() != 10 || text.substring(2, 3).equals("/") == false || text.substring(5, 6).equals("/") == false) { return null; }
+        var day = text.substring(0, 2).toNumber();
+        var month = text.substring(3, 5).toNumber();
+        var year = text.substring(6, 10).toNumber();
+        if (day == null || month == null || year == null || day < 1 || day > 31 || month < 1 || month > 12 || year < 2000) { return null; }
+        return [day, month, year];
     }
 
     // Mesure en direct, sinon la dernière enregistrée par la montre
@@ -262,8 +289,31 @@ class Face extends WatchUi.WatchFace {
         });
         // une date passée depuis plus d'un jour n'est plus "le prochain vol"
         if (moment.value() < Time.now().value() - 86400) { return; }
-        var date = Time.Gregorian.info(moment, Time.FORMAT_SHORT);
-        dc.drawText(358, 368, _text, date.day.format("%02d") + "/" + date.month.format("%02d") + (launch[1] == 1 ? "" : "?"), CENTER);
+        // compte à rebours au-dessus de la fusée (haut de l'image : y = 153), dès J-7
+        var days = Math.floor((moment.value() - Time.today().value()) / 86400.0).toNumber();
+        if (days >= 0 && days <= 7) {
+            dc.drawText(358, 130, _text, "J-" + days, CENTER);
+        }
+        // le jour J, l'heure prévue (heure de Paris) remplace la date
+        var date = Time.Gregorian.utcInfo(new Time.Moment(moment.value() + parisOffset(moment) * 3600), Time.FORMAT_SHORT);
+        var label = days == 0 ? date.hour.format("%02d") + ":" + date.min.format("%02d") : date.day.format("%02d") + "/" + date.month.format("%02d");
+        dc.drawText(358, 368, _text, label + (launch[1] == 1 ? "" : "?"), CENTER);
+    }
+
+    // Décalage de Paris par rapport à UTC en heures : 2 en été (du dernier dimanche de mars au dernier dimanche d'octobre, 01:00 UTC), sinon 1
+    private function parisOffset(moment) as Number {
+        var year = Time.Gregorian.utcInfo(moment, Time.FORMAT_SHORT).year;
+        var march = lastSunday(year, 3);
+        var october = lastSunday(year, 10);
+        var start = Time.Gregorian.moment({:year => year, :month => 3, :day => march, :hour => 1}).value();
+        var end = Time.Gregorian.moment({:year => year, :month => 10, :day => october, :hour => 1}).value();
+        return moment.value() >= start && moment.value() < end ? 2 : 1;
+    }
+
+    // Jour du mois du dernier dimanche (mars et octobre ont 31 jours)
+    private function lastSunday(year, month) as Number {
+        var weekday = Time.Gregorian.utcInfo(Time.Gregorian.moment({:year => year, :month => month, :day => 31}), Time.FORMAT_SHORT).day_of_week;
+        return 31 - (weekday - 1);  // 1 = dimanche
     }
 
     private function swatch(i) {

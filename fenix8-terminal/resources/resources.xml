@@ -1,6 +1,8 @@
 <resources>
     <strings>
         <string id="AppName">Terminal rétro</string>
+        <string id="EventName">Compte à rebours : nom (8 lettres max)</string>
+        <string id="EventDate">Compte à rebours : date (JJ/MM/AAAA)</string>
     </strings>
     <drawables>
         <bitmap id="LauncherIcon" filename="icon.svg"/>

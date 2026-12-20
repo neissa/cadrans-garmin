@@ -1,0 +1,4 @@
+<properties>
+    <property id="eventName" type="string"></property>
+    <property id="eventDate" type="string"></property>
+</properties>
