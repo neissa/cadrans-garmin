@@ -20,10 +20,17 @@ class App extends Application.AppBase {
 
     function getInitialView() {
         // prochain vol Starship, via le téléphone : toutes les 6 h, ou 5 min tant qu'aucune date n'est arrivée
-        var wait = Application.Storage.getValue("launch") == null ? 300 : 6 * 3600;
-        Background.registerForTemporalEvent(new Time.Duration(wait));
+        schedule(Application.Storage.getValue("launch") == null ? 300 : 6 * 3600);
         var face = new Face();
         return [face, new FaceDelegate(face)];
+    }
+
+    // Réenregistrer efface l'attente en cours : à chaque redémarrage du cadran le délai repartait de zéro
+    private function schedule(wait as Number) as Void {
+        var current = Background.getTemporalEventRegisteredTime();
+        if (!(current instanceof Time.Duration) || current.value() != wait) {
+            Background.registerForTemporalEvent(new Time.Duration(wait));
+        }
     }
 
     function getServiceDelegate() {
@@ -33,7 +40,7 @@ class App extends Application.AppBase {
     function onBackgroundData(data) {
         if (data instanceof Array) {
             Application.Storage.setValue("launch", data);
-            Background.registerForTemporalEvent(new Time.Duration(6 * 3600));
+            schedule(6 * 3600);
         } else {
             Application.Storage.setValue("launchError", data);  // code HTTP ou liaison téléphone
         }
