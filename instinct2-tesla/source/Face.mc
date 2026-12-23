@@ -40,14 +40,14 @@ class Face extends WatchUi.WatchFace {
         var clock = System.getClockTime();
         var weather = Weather.getCurrentConditions();
 
-        heartIcon(dc, 40, 15);
+        heartIcon(dc, 39, 15);
         var heartRate = readHeartRate();
-        dc.drawText(52, 14, Graphics.FONT_MEDIUM, heartRate == null ? "--" : heartRate.toString(), LEFT);
+        dc.drawText(49, 14, Graphics.FONT_SMALL, heartRate == null ? "--" : heartRate.toString(), LEFT);
 
         var battery = System.getSystemStats().battery;
         dc.setPenWidth(1);
-        dc.drawRectangle(14, 28, 54, 10);
-        dc.fillRectangle(14, 28, (54 * battery / 100).toNumber(), 10);
+        dc.drawRectangle(14, 28, 46, 10);
+        dc.fillRectangle(14, 28, (46 * battery / 100).toNumber(), 10);
         dc.drawText(100, 32, Graphics.FONT_XTINY, battery.format("%d") + "%", RIGHT);
 
         // "TESLA" à la place de la carte du monde
@@ -66,15 +66,15 @@ class Face extends WatchUi.WatchFace {
 
         var count = System.getDeviceSettings().notificationCount;
         if (count > 0) {
-            dc.fillRoundedRectangle(90, 6, 20, 14, 4);
-            dc.fillPolygon([[93, 19], [93, 24], [98, 19]]);
+            dc.fillRoundedRectangle(81, 5, 19, 15, 4);  // entre un pouls à 3 chiffres et le rond
+            dc.fillPolygon([[84, 19], [84, 24], [89, 19]]);
             dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(100, 12, Graphics.FONT_XTINY, count > 9 ? "9+" : count.toString(), CENTER);
+            dc.drawText(91, 11, Graphics.FONT_XTINY, count > 9 ? "9+" : count.toString(), CENTER);
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         }
         var date = Time.Gregorian.info(Time.now(), Time.FORMAT_SHORT);
-        // day_of_week numérique : 1 = dimanche
-        dc.drawText(6, 123, Graphics.FONT_XTINY, DAYS[date.day_of_week - 1] + " " + date.day.format("%02d") + " " + date.year, LEFT);
+        // day_of_week numérique : 1 = dimanche ; année affichée en janvier seulement
+        dc.drawText(6, 123, Graphics.FONT_XTINY, DAYS[date.day_of_week - 1] + " " + date.day.format("%02d") + "/" + date.month.format("%02d") + (date.month == 1 ? "/" + (date.year % 100).format("%02d") : ""), LEFT);
         var steps = ActivityMonitor.getInfo().steps;
         dc.drawText(170, 123, Graphics.FONT_XTINY, steps == null ? "--" : steps.toString(), RIGHT);
 
