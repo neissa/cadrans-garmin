@@ -1,0 +1,18 @@
+<resources>
+    <strings>
+        <string id="AppName">Serpent</string>
+    </strings>
+    <drawables>
+        <bitmap id="LauncherIcon" filename="icon.png"/>
+        <bitmap id="Snake" filename="serpent.png" dithering="none">
+            <palette disableTransparency="true">
+                <color>000000</color>
+                <color>FF0000</color>
+                <color>FFFFFF</color>
+            </palette>
+        </bitmap>
+    </drawables>
+    <fonts>
+        <font id="Digits" filename="chiffres.fnt" antialias="false"/>
+    </fonts>
+</resources>

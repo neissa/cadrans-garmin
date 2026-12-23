@@ -1,6 +1,6 @@
 # Cadrans Garmin
 
-Cadrans Connect IQ pour la fēnix 8 47 mm AMOLED et l'Instinct 2 (45 mm). Tous compilent avec le SDK 9.3.1.
+Cadrans Connect IQ pour la fēnix 8 47 mm AMOLED, l'Instinct 2 (45 mm) et la Forerunner 55. Tous compilent avec le SDK 9.3.1.
 
 | Aperçu | Dossier | Cadran |
 |---|---|---|
@@ -9,6 +9,8 @@ Cadrans Connect IQ pour la fēnix 8 47 mm AMOLED et l'Instinct 2 (45 mm). Tous c
 | <img src="docs/terminal.png" width="220" alt="Terminal rétro"> | `fenix8-terminal` | Terminal rétro |
 | <img src="docs/lune.png" width="220" alt="Phase de lune et grand quantième"> | `fenix8-lune` | Phase de lune et grand quantième |
 | <img src="docs/instinct2-tesla.png" width="220" alt="Tesla pour Instinct 2"> | `instinct2-tesla` | Tesla, pour Instinct 2 (non affilié à Tesla) |
+| <img src="docs/fr55-serpent.png" width="220" alt="Cobra rouge pour Forerunner 55"> | `fr55-serpent` | Cobra rouge, pour Forerunner 55 (images générées par `serpent.py`) |
+| <img src="docs/fr55-lakestone.png" width="220" alt="Serpent rouge à grande heure pour Forerunner 55"> | `fr55-lakestone` | Serpent rouge à grande heure, avec jauges de pas et de batterie, pour Forerunner 55 (images générées par `images.py`) |
 
 ### Terminal rétro
 
@@ -21,4 +23,4 @@ Les captures viennent du simulateur, avec des valeurs d'exemple.
 
 ## Compiler
 
-Installer Java, le SDK Connect IQ (avec les appareils « fēnix 8 47mm » et « Instinct 2 ») et l'extension VS Code **Monkey C**, puis ouvrir **un dossier de cadran** (pas la racine) et appuyer sur F5.
+Installer Java, le SDK Connect IQ (avec les appareils « fēnix 8 47mm », « Instinct 2 » et « Forerunner 55 ») et l'extension VS Code **Monkey C**, puis ouvrir **un dossier de cadran** (pas la racine) et appuyer sur F5.

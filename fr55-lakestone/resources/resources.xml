@@ -1,0 +1,19 @@
+<resources>
+    <strings>
+        <string id="AppName">Lakestone</string>
+    </strings>
+    <drawables>
+        <bitmap id="LauncherIcon" filename="icon.png"/>
+        <bitmap id="Background" filename="fond.png" dithering="none">
+            <palette disableTransparency="true">
+                <color>000000</color>
+                <color>FF0000</color>
+                <color>FFFFFF</color>
+            </palette>
+        </bitmap>
+    </drawables>
+    <fonts>
+        <font id="Outline" filename="contour.fnt" antialias="false"/>
+        <font id="Digits" filename="chiffres.fnt" antialias="false"/>
+    </fonts>
+</resources>
