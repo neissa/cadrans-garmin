@@ -1,0 +1,8 @@
+<resources>
+    <strings>
+        <string id="AppName">Tesla</string>
+    </strings>
+    <drawables>
+        <bitmap id="LauncherIcon" filename="icon.svg"/>
+    </drawables>
+</resources>

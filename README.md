@@ -1,6 +1,6 @@
 # Cadrans Garmin
 
-Cadrans Connect IQ pour la fēnix 8 47 mm AMOLED. Tous compilent avec le SDK 9.3.1.
+Cadrans Connect IQ pour la fēnix 8 47 mm AMOLED et l'Instinct 2 (45 mm). Tous compilent avec le SDK 9.3.1.
 
 | Aperçu | Dossier | Cadran |
 |---|---|---|
@@ -8,6 +8,7 @@ Cadrans Connect IQ pour la fēnix 8 47 mm AMOLED. Tous compilent avec le SDK 9.3
 | <img src="docs/enfant.png" width="220" alt="Horloge pour apprendre l'heure"> | `fenix8-enfant` | Horloge pour apprendre l'heure |
 | <img src="docs/terminal.png" width="220" alt="Terminal rétro"> | `fenix8-terminal` | Terminal rétro |
 | <img src="docs/lune.png" width="220" alt="Phase de lune et grand quantième"> | `fenix8-lune` | Phase de lune et grand quantième |
+| <img src="docs/instinct2-tesla.png" width="220" alt="Tesla pour Instinct 2"> | `instinct2-tesla` | Tesla, pour Instinct 2 (non affilié à Tesla) |
 
 ### Terminal rétro
 
@@ -20,4 +21,4 @@ Les captures viennent du simulateur, avec des valeurs d'exemple.
 
 ## Compiler
 
-Installer Java, le SDK Connect IQ (avec l'appareil « fēnix 8 47mm ») et l'extension VS Code **Monkey C**, puis ouvrir **un dossier de cadran** (pas la racine) et appuyer sur F5.
+Installer Java, le SDK Connect IQ (avec les appareils « fēnix 8 47mm » et « Instinct 2 ») et l'extension VS Code **Monkey C**, puis ouvrir **un dossier de cadran** (pas la racine) et appuyer sur F5.
