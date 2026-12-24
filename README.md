@@ -14,10 +14,12 @@ Cadrans Connect IQ pour la fēnix 8 47 mm AMOLED, l'Instinct 2 (45 mm) et la For
 
 ### Terminal rétro
 
-- Phase de la lune et couverture nuageuse prévue en début de nuit (une heure après le coucher du soleil), météo du jour, date, fréquence cardiaque, coucher du soleil, pas et batterie.
+- Phase de la lune et couverture nuageuse de la nuit (en journée : prévision une heure après le coucher du soleil ; du coucher au lever : prévision dans une heure), météo du jour, date, fréquence cardiaque, coucher du soleil, pas et batterie.
 - Cinq images : une par minute, ou une seule en permanence. La date du prochain vol Starship s'affiche sous la fusée ; le jour J, elle laisse place à l'heure prévue (heure de Paris).
 - Compte à rebours réglable dans Garmin Connect (paramètres du cadran : nom de 8 lettres et date JJ/MM/AAAA), affiché sous la batterie.
-- Appui long sur l'image : anneau de couleurs. Puis appui long sur une couleur pour la choisir, au centre pour changer d'image, sur le texte du haut pour l'affichage en veille (grande heure ou cadran complet).
+- Appui long en haut, sur la ligne de la lune : nuages heure par heure pour la nuit, sur un cadran de 24 h avec minuit en haut (segment lumineux = ciel couvert ; se ferme après 20 s ou par un nouvel appui long).
+- Appui long sur le Starship : il décolle, puis le booster et le vaisseau reviennent se poser cinq secondes plus tard (au réveil suivant si l'écran s'est mis en veille).
+- Appui long sur l'heure : anneau de couleurs. Puis appui long sur une couleur pour la choisir, au centre pour changer d'image, sur le texte du haut pour l'affichage en veille (grande heure ou cadran complet).
 
 Les captures viennent du simulateur, avec des valeurs d'exemple.
 

@@ -9,6 +9,7 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
 import Toybox.Time;
+import Toybox.Timer;
 import Toybox.WatchUi;
 import Toybox.Weather;
 
@@ -110,6 +111,16 @@ class Face extends WatchUi.WatchFace {
     private var _mode = -1;  // -1 : toutes à la suite, sinon l'image choisie
     private var _digits = [];
     private var _paletteUntil = 0;
+    private var _nightUntil = 0;
+    // Vol du Starship (ms) : décollage, 5 s d'absence, retour du booster, retour du vaisseau
+    private const LIFTOFF = 2300;
+    private const BOOSTER = LIFTOFF + 5000;
+    private const SHIP = BOOSTER + 2000;
+    private const LANDED = SHIP + 2000;
+    private var _flight = null;  // System.getTimer() au décollage, null : au sol
+    private var _ship = null;
+    private var _booster = null;
+    private var _timer = new Timer.Timer();
     private var _time = null;
     // Météo relue toutes les 30 min, coucher du soleil une fois par jour ;
     // tant que la donnée manque, nouvel essai à chaque mise à jour
@@ -117,8 +128,9 @@ class Face extends WatchUi.WatchFace {
     private var _todayAt = 0;
     private var _sunset = "--:--";
     private var _sunsetDay = 0;
-    // Nuages prévus en début de nuit (une heure après le coucher), en %, relus toutes les 30 min
+    // Nuages prévus, en %, relus toutes les 10 min : le jour, une heure après le coucher ; la nuit, dans une heure
     private var _night = null;
+    private var _sunrise = null;
     private var _moon = null;
     private var _clouds = null;
     private var _cloudsAt = 0;
@@ -130,6 +142,8 @@ class Face extends WatchUi.WatchFace {
         _time = font(112, Graphics.FONT_NUMBER_HOT);
         _text = font(36, Graphics.FONT_TINY);
         _small = font(26, Graphics.FONT_XTINY);
+        _ship = WatchUi.loadResource(Rez.Drawables.Vaisseau);
+        _booster = WatchUi.loadResource(Rez.Drawables.Booster);
         _moon = WatchUi.loadResource(Rez.Drawables.Lune);
         var digits = [Rez.Drawables.D0, Rez.Drawables.D1, Rez.Drawables.D2, Rez.Drawables.D3, Rez.Drawables.D4, Rez.Drawables.D5,
                       Rez.Drawables.D6, Rez.Drawables.D7, Rez.Drawables.D8, Rez.Drawables.D9, Rez.Drawables.D10];
@@ -155,11 +169,15 @@ class Face extends WatchUi.WatchFace {
     function onEnterSleep() as Void {
         _asleep = true;
         _paletteUntil = 0;
+        _nightUntil = 0;
+        _timer.stop();  // interdit en veille
         WatchUi.requestUpdate();
     }
 
     function onExitSleep() as Void {
         _asleep = false;
+        // la veille coupe l'animation : le retour se joue au réveil
+        if (_flight != null) { fly(BOOSTER); }
         WatchUi.requestUpdate();
     }
 
@@ -181,6 +199,10 @@ class Face extends WatchUi.WatchFace {
 
         if (Time.now().value() < _paletteUntil) {
             drawPalette(dc, clock.min);
+            return;
+        }
+        if (Time.now().value() < _nightUntil) {
+            drawNightHours(dc);
             return;
         }
 
@@ -206,7 +228,7 @@ class Face extends WatchUi.WatchFace {
             if (!_sunset.equals("--:--")) { _sunsetDay = day; }
             _clouds = null;
         }
-        if (_night != null && (_clouds == null || now - _cloudsAt >= 1800)) {
+        if (_night != null && (_clouds == null || now - _cloudsAt >= 600)) {
             _clouds = readClouds(now);
             _cloudsAt = now;
         }
@@ -232,7 +254,7 @@ class Face extends WatchUi.WatchFace {
         value(dc, right, 357, count);
         stepsIcon(dc, right + 23, 357);
 
-        drawSprite(dc, 358, 248, clock.min);
+        if (_flight == null) { drawSprite(dc, 358, 248, clock.min); }
         if (spriteIndex(clock.min) == 1) {  // 1 = Starship
             drawLaunch(dc);
         }
@@ -242,6 +264,7 @@ class Face extends WatchUi.WatchFace {
         batteryIcon(dc, 190, 406);
         value(dc, 285, 406, System.getSystemStats().battery.format("%d") + "%");
         drawCountdown(dc);
+        if (_flight != null && !_asleep) { drawFlight(dc, System.getTimer() - _flight); }
         _ink = ink;
     }
 
@@ -283,6 +306,7 @@ class Face extends WatchUi.WatchFace {
     }
 
     private function spriteIndex(min) {
+        if (_flight != null) { return 1; }
         return _mode < 0 ? min % _sprites.size() : _mode;
     }
 
@@ -290,6 +314,71 @@ class Face extends WatchUi.WatchFace {
     private function drawSprite(dc as Graphics.Dc, x, y, min) as Void {
         var sprite = _sprites[spriteIndex(min)];
         dc.drawBitmap2(x - sprite.getWidth() / 2, y - sprite.getHeight() / 2, sprite, {:tintColor => _ink});
+    }
+
+    // Lance l'animation, à l'instant donné du vol
+    private function fly(at) as Void {
+        _flight = System.getTimer() - at;
+        _timer.start(method(:tick), 60, true);
+    }
+
+    function tick() as Void {
+        if (_flight != null && System.getTimer() - _flight >= LANDED) {
+            _flight = null;
+            _timer.stop();
+        }
+        WatchUi.requestUpdate();
+    }
+
+    // Posé, le booster a sa base à y = 343 et le vaisseau, sur lui, à y = 233
+    private function drawFlight(dc as Graphics.Dc, t) as Void {
+        if (t < LIFTOFF) {
+            var smoke = t.toFloat() / LIFTOFF;
+            dc.setFill(((150 * (1 - smoke)).toNumber() << 24) | _ink);
+            for (var i = -3; i <= 3; i++) {
+                dc.fillCircle(358 + i * (5 + 14 * smoke), 340 - (i % 2).abs() * 5, 6 + 8 * smoke);
+            }
+            var up = t < 500 ? 0 : (t - 500) / 1000.0;
+            drawStage(dc, _sprites[1], 358, 343 - 125 * up * up, 0, t < 500 ? t / 500.0 : 1);
+            return;
+        }
+        if (t < BOOSTER) { return; }
+        drawReturn(dc, _booster, 343, (t - BOOSTER) / 2000.0);
+        if (t >= SHIP) {
+            drawReturn(dc, _ship, 233, (t - SHIP) / 2000.0);
+        }
+    }
+
+    // Du coin haut gauche jusqu'à sa place : incliné, puis redressé et freiné à la verticale
+    private function drawReturn(dc as Graphics.Dc, sprite, ground, p) as Void {
+        if (p >= 1) {
+            drawStage(dc, sprite, 358, ground, 0, 0);
+            return;
+        }
+        var left = p < 0.8 ? 1 - p / 0.8 : 0;
+        drawStage(dc, sprite, 358 - 400 * left * left, ground * p * p * (3 - 2 * p), -0.9 * left, p < 0.45 ? 0 : 0.7);
+    }
+
+    // Une image, sa base centrée en (x, y), tournée de angle ; flamme de 0 (éteinte) à 1
+    private function drawStage(dc as Graphics.Dc, sprite, x, y, angle, flame) as Void {
+        if (flame > 0) {
+            var length = flame * (38 + Math.rand() % 14);
+            var sin = Math.sin(angle);
+            var cos = Math.cos(angle);
+            for (var i = 0; i < 2; i++) {
+                var w = i == 0 ? 9 : 5;
+                var l = i == 0 ? length : length * 0.55;
+                dc.setColor(i == 0 ? shade(0.6) : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+                dc.fillPolygon([[x - w * cos, y - w * sin], [x + w * cos, y + w * sin],
+                                [x + w * 0.8 * cos - l * 0.5 * sin, y + w * 0.8 * sin + l * 0.5 * cos],
+                                [x - l * sin, y + l * cos],
+                                [x - w * 0.8 * cos - l * 0.5 * sin, y - w * 0.8 * sin + l * 0.5 * cos]]);
+            }
+        }
+        var transform = new Graphics.AffineTransform();
+        transform.rotate(angle);
+        transform.translate(-sprite.getWidth() / 2.0, -sprite.getHeight());
+        dc.drawBitmap2(x, y, sprite, {:transform => transform, :filterMode => Graphics.FILTER_MODE_BILINEAR, :tintColor => _ink});
     }
 
     // Date locale "JJ/MM" sous la fusée ; "?" tant que la date n'est pas confirmée (statut 1)
@@ -357,8 +446,10 @@ class Face extends WatchUi.WatchFace {
         dc.drawText(227, 362, _text, _mode < 0 ? "Toutes" : NAMES[_mode], CENTER);
     }
 
-    // Appui long sur l'image : ouvre l'anneau. Au centre : image suivante. Sur une couleur : la valide.
+    // Appui long sur la ligne de la lune : nuages heure par heure, jusqu'à un nouvel appui ou 20 s.
+    // Appui long sur le Starship : décollage. Sur l'heure : ouvre l'anneau. Au centre : image suivante. Sur une couleur : la valide.
     function press(x, y) as Void {
+        if (_flight != null || _asleep) { return; }
         var now = Time.now().value();
         if (now < _paletteUntil) {
             // texte du haut : choix de l'affichage en veille
@@ -388,7 +479,13 @@ class Face extends WatchUi.WatchFace {
                 }
             }
             _paletteUntil = 0;
-        } else if (x > 280 && y > 140 && y < 360) {
+        } else if (now < _nightUntil) {
+            _nightUntil = 0;
+        } else if (y < 75) {
+            _nightUntil = now + 20;
+        } else if (x > 280 && y > 140 && y < 360 && spriteIndex(System.getClockTime().min) == 1) {
+            fly(0);
+        } else if (y > 140 && y < 250 && x <= 280) {
             _paletteUntil = now + 20;
         }
         WatchUi.requestUpdate();
@@ -436,49 +533,124 @@ class Face extends WatchUi.WatchFace {
         // icône (52 px de large) puis températures, l'ensemble centré
         var text = degrees(low) + " / " + degrees(high);
         var left = 227 - (68 + dc.getTextWidthInPixels(text, _text)) / 2;
-        weatherIcon(dc, left + 25, 101, condition);
+        weatherIcon(dc, left + 25, 104, condition);
         dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
         dc.drawText(left + 68, 103, _text, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.fillRectangle(62, 103, 50, 4);
         dc.fillRectangle(342, 103, 50, 4);
     }
 
-    // Prévision à 30 min près du début de nuit, ou la plus proche si la nuit est déjà commencée ;
-    // la valeur est gardée pour toute la nuit, le temps que la prévision du soir suivant arrive
+    // Prévision la plus proche, à 30 min près : une heure après le coucher tant qu'il fait jour,
+    // puis dans une heure, du coucher jusqu'au lever
     private function readClouds(now) {
-        var saved = Application.Storage.getValue("clouds") as Array?;  // [début de nuit, %]
-        if (saved != null && (now - saved[0] >= 14 * 3600 || saved[0] - now > 86400)) { saved = null; }
-        var late = now > _night + 1800;
+        var target = isNight(now) ? now + 3600 : _night;
         var hours = Weather.getHourlyForecast();
-        if (hours != null && !(late && saved != null)) {
-            var best = null;
-            var gap = late ? 86400 : 1801;
-            for (var i = 0; i < hours.size(); i++) {
-                var hour = hours[i];
-                // cloudCover : absent avant l'API 5.1
-                if (hour.forecastTime == null || !(hour has :cloudCover) || hour.cloudCover == null) { continue; }
-                var distance = (hour.forecastTime.value() - _night).abs();
-                if (distance < gap) {
-                    gap = distance;
-                    best = hour.cloudCover;
-                }
-            }
-            if (best != null) {
-                Application.Storage.setValue("clouds", [_night, best]);
-                return best;
+        var best = null;
+        var gap = 1801;
+        for (var i = 0; hours != null && i < hours.size(); i++) {
+            var hour = hours[i];
+            // cloudCover : absent avant l'API 5.1
+            if (hour.forecastTime == null || !(hour has :cloudCover) || hour.cloudCover == null) { continue; }
+            var distance = (hour.forecastTime.value() - target).abs();
+            if (distance < gap) {
+                gap = distance;
+                best = hour.cloudCover;
             }
         }
-        return saved == null ? null : saved[1];
+        return best;
+    }
+    private function isNight(now) {
+        return now >= _night - 3600 || (_sunrise != null && now < _sunrise);
     }
 
-    // Tout en haut : phase de la lune, puis nuages en début de nuit, l'ensemble centré
+    // Heures restantes de la nuit en cours, ou toute la nuit prochaine : [[heure, %], ...]
+    private function nightHours(now) {
+        var list = [];
+        var hours = Weather.getHourlyForecast();
+        if (_night == null || hours == null) { return list; }
+        var start = isNight(now) ? now : _night - 3600;
+        var end = _sunrise == null ? start + 16 * 3600 : (now < _sunrise ? _sunrise : _sunrise + 86400);
+        for (var i = 0; i < hours.size(); i++) {
+            var hour = hours[i];
+            if (hour.forecastTime == null || !(hour has :cloudCover) || hour.cloudCover == null) { continue; }
+            var time = hour.forecastTime.value();
+            if (time > start - 1800 && time <= end) {
+                list.add([Time.Gregorian.info(hour.forecastTime, Time.FORMAT_SHORT).hour, hour.cloudCover]);
+            }
+        }
+        return list;
+    }
+
+    // Cadran de 24 h, minuit en haut : un segment par heure de nuit, d'autant plus lumineux que le ciel est couvert
+    private function drawNightHours(dc as Graphics.Dc) as Void {
+        var list = nightHours(Time.now().value());
+        dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
+        for (var h = 0; h < 24; h++) {
+            var dot = dial(h, 157);
+            dc.fillCircle(dot[0], dot[1], 2);
+        }
+        for (var i = 0; i < list.size(); i++) {
+            var hour = list[i][0];
+            var cover = list[i][1];
+            dc.setColor(shade(0.16 + 0.84 * cover / 100), Graphics.COLOR_TRANSPARENT);
+            dc.fillPolygon([dial(hour - 0.46, 184), dial(hour, 185), dial(hour + 0.46, 184),
+                            dial(hour + 0.45, 130), dial(hour, 131), dial(hour - 0.45, 130)]);
+            var middle = dial(hour, 158);
+            dc.setColor(cover < 50 ? Graphics.COLOR_WHITE : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(middle[0], middle[1], _small, cover.format("%d"), CENTER);
+            var label = dial(hour, 205);
+            dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(label[0], label[1], _small, hour.format("%d"), CENTER);
+        }
+        moonIcon(dc, 227, 172);
+        dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(227, 227, _text, list.size() == 0 ? "Pas de prévision" : "Nuages %", CENTER);
+        if (_sunrise != null) {
+            var info = Time.Gregorian.info(new Time.Moment(_sunrise), Time.FORMAT_SHORT);
+            dc.drawText(227, 266, _small, _sunset + " - " + formatTime(info.hour, info.min), CENTER);
+        }
+    }
+
+    // Point du cadran de 24 h, à la distance r du centre
+    private function dial(hour, r) {
+        var a = hour * Math.PI / 12;
+        return [227 + Math.sin(a) * r, 227 - Math.cos(a) * r];
+    }
+
+    // Couleur d'accent assombrie : 0 = noir, 1 = pleine
+    private function shade(f) {
+        return ((((_ink >> 16) & 0xFF) * f).toNumber() << 16) | ((((_ink >> 8) & 0xFF) * f).toNumber() << 8) | ((_ink & 0xFF) * f).toNumber();
+    }
+
+    // Tout en haut : phase de la lune, puis nuages de la nuit, l'ensemble centré
     private function drawNight(dc as Graphics.Dc) as Void {
         var text = _clouds == null ? "--%" : _clouds.format("%d") + "%";
         var left = 227 - (119 + dc.getTextWidthInPixels(text, _text)) / 2;
         moonIcon(dc, left + 23, 46);
-        dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
-        cloudIcon(dc, left + 84, 48);
+        skyIcon(dc, left + 82, 47);
         dc.drawText(left + 119, 47, _text, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    // Ciel de nuit : étoiles si dégagé, étoiles et nuage si partagé, nuage seul si couvert
+    private function skyIcon(dc as Graphics.Dc, x, y) as Void {
+        dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
+        if (_clouds != null && _clouds <= 20) {
+            star(dc, x - 7, y + 2, 15);
+            star(dc, x + 14, y - 10, 9);
+            star(dc, x + 14, y + 11, 7);
+            return;
+        }
+        cloudIcon(dc, x - 2, y + 5);
+        if (_clouds != null && _clouds < 80) {
+            star(dc, x + 24, y - 15, 10);
+            star(dc, x - 21, y - 14, 7);
+        }
+    }
+
+    // Étoile à quatre branches
+    private function star(dc as Graphics.Dc, x, y, r) as Void {
+        var d = r * 0.25;
+        dc.fillPolygon([[x, y - r], [x + d, y - d], [x + r, y], [x + d, y + d], [x, y + r], [x - d, y + d], [x - r, y], [x - d, y - d]]);
     }
 
     // Fraction du cycle lunaire : 0 = nouvelle lune, 0.5 = pleine lune.
@@ -517,6 +689,7 @@ class Face extends WatchUi.WatchFace {
         return celsius.format("%d") + "°";
     }
 
+    // Chaque dessin est centré en hauteur sur y
     private function weatherIcon(dc as Graphics.Dc, x, y, c) as Void {
         dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
         if (c == null || c == Weather.CONDITION_CLEAR || c == Weather.CONDITION_MOSTLY_CLEAR || c == Weather.CONDITION_FAIR) {
@@ -524,24 +697,27 @@ class Face extends WatchUi.WatchFace {
             return;
         }
         if (c == Weather.CONDITION_PARTLY_CLOUDY || c == Weather.CONDITION_PARTLY_CLEAR) {
-            sunIcon(dc, x + 12, y - 10, 9);
-            cloudIcon(dc, x - 6, y + 4);
+            sunIcon(dc, x + 12, y - 4, 9);
+            cloudIcon(dc, x - 6, y + 10);
             return;
         }
         if (c == Weather.CONDITION_FOG || c == Weather.CONDITION_HAZY || c == Weather.CONDITION_HAZE || c == Weather.CONDITION_MIST
                 || c == Weather.CONDITION_SMOKE || c == Weather.CONDITION_DUST) {
             for (var i = 0; i < 4; i++) {
-                dc.fillRectangle(x - 26 + (i % 2) * 8, y - 16 + i * 10, 44, 4);
+                dc.fillRectangle(x - 26 + (i % 2) * 8, y - 17 + i * 10, 44, 4);
             }
             return;
         }
-        cloudIcon(dc, x, y - 6);
         dc.setPenWidth(4);
         if (c == Weather.CONDITION_THUNDERSTORMS || c == Weather.CONDITION_SCATTERED_THUNDERSTORMS || c == Weather.CONDITION_CHANCE_OF_THUNDERSTORMS) {
+            y -= 4;
+            cloudIcon(dc, x, y - 6);
             dc.fillPolygon([[x + 2, y + 8], [x - 10, y + 24], [x - 1, y + 23], [x - 6, y + 36], [x + 10, y + 18], [x + 1, y + 19]]);
         } else if (c == Weather.CONDITION_SNOW || c == Weather.CONDITION_LIGHT_SNOW || c == Weather.CONDITION_HEAVY_SNOW
                 || c == Weather.CONDITION_FLURRIES || c == Weather.CONDITION_CHANCE_OF_SNOW || c == Weather.CONDITION_ICE_SNOW
                 || c == Weather.CONDITION_WINTRY_MIX || c == Weather.CONDITION_RAIN_SNOW || c == Weather.CONDITION_LIGHT_RAIN_SNOW) {
+            y -= 1;
+            cloudIcon(dc, x, y - 6);
             for (var i = -1; i <= 1; i++) {
                 dc.fillCircle(x + i * 14, y + 18 + (i == 0 ? 8 : 0), 4);
             }
@@ -549,11 +725,13 @@ class Face extends WatchUi.WatchFace {
                 || c == Weather.CONDITION_SHOWERS || c == Weather.CONDITION_LIGHT_SHOWERS || c == Weather.CONDITION_HEAVY_SHOWERS
                 || c == Weather.CONDITION_SCATTERED_SHOWERS || c == Weather.CONDITION_CHANCE_OF_SHOWERS
                 || c == Weather.CONDITION_DRIZZLE || c == Weather.CONDITION_CLOUDY_CHANCE_OF_RAIN) {
+            cloudIcon(dc, x, y - 6);
             for (var i = -1; i <= 1; i++) {
                 dc.drawLine(x + i * 14 + 3, y + 14, x + i * 14 - 3, y + 28);
             }
+        } else {  // toute autre condition : nuage seul
+            cloudIcon(dc, x, y + 5);
         }
-        // toute autre condition : nuage seul
     }
 
     private function cloudIcon(dc as Graphics.Dc, x, y) as Void {
@@ -590,6 +768,9 @@ class Face extends WatchUi.WatchFace {
         }
         _night = moment.value() + 3600;
         if (_night < Time.today().value()) { _night += 86400; }  // juste après minuit, le coucher renvoyé peut être celui de la veille
+        var sunrise = Weather.getSunrise(position, Time.now());
+        _sunrise = sunrise == null ? null : sunrise.value();
+        if (_sunrise != null && _sunrise < Time.today().value()) { _sunrise += 86400; }
         var info = Time.Gregorian.info(moment, Time.FORMAT_SHORT);
         return formatTime(info.hour, info.min);
     }
