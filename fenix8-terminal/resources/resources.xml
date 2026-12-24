@@ -11,6 +11,7 @@
         <bitmap id="Navette" filename="navette.png" packingFormat="png"/>
         <bitmap id="Trex" filename="trex.png" packingFormat="png"/>
         <bitmap id="Mascotte" filename="mascotte.png" packingFormat="png"/>
+        <bitmap id="Lune" filename="lune.png" packingFormat="png"/>
         <bitmap id="D0" filename="d0.png" packingFormat="png"/>
         <bitmap id="D1" filename="d1.png" packingFormat="png"/>
         <bitmap id="D2" filename="d2.png" packingFormat="png"/>

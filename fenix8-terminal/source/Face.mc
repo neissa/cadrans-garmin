@@ -117,6 +117,11 @@ class Face extends WatchUi.WatchFace {
     private var _todayAt = 0;
     private var _sunset = "--:--";
     private var _sunsetDay = 0;
+    // Nuages prévus en début de nuit (une heure après le coucher), en %, relus toutes les 30 min
+    private var _night = null;
+    private var _moon = null;
+    private var _clouds = null;
+    private var _cloudsAt = 0;
     private var _text = null;
     private var _small = null;
 
@@ -125,6 +130,7 @@ class Face extends WatchUi.WatchFace {
         _time = font(112, Graphics.FONT_NUMBER_HOT);
         _text = font(36, Graphics.FONT_TINY);
         _small = font(26, Graphics.FONT_XTINY);
+        _moon = WatchUi.loadResource(Rez.Drawables.Lune);
         var digits = [Rez.Drawables.D0, Rez.Drawables.D1, Rez.Drawables.D2, Rez.Drawables.D3, Rez.Drawables.D4, Rez.Drawables.D5,
                       Rez.Drawables.D6, Rez.Drawables.D7, Rez.Drawables.D8, Rez.Drawables.D9, Rez.Drawables.D10];
         for (var i = 0; i < digits.size(); i++) {
@@ -198,7 +204,13 @@ class Face extends WatchUi.WatchFace {
         if (day != _sunsetDay) {
             _sunset = sunset();
             if (!_sunset.equals("--:--")) { _sunsetDay = day; }
+            _clouds = null;
         }
+        if (_night != null && (_clouds == null || now - _cloudsAt >= 1800)) {
+            _clouds = readClouds(now);
+            _cloudsAt = now;
+        }
+        drawNight(dc);
         drawWeather(dc);
 
         dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
@@ -421,11 +433,83 @@ class Face extends WatchUi.WatchFace {
         var low = today == null ? null : today.lowTemperature;
         var high = today == null ? null : today.highTemperature;
 
-        weatherIcon(dc, 227, 50, condition);
+        // icône (52 px de large) puis températures, l'ensemble centré
+        var text = degrees(low) + " / " + degrees(high);
+        var left = 227 - (68 + dc.getTextWidthInPixels(text, _text)) / 2;
+        weatherIcon(dc, left + 25, 101, condition);
         dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(227, 103, _text, degrees(low) + " / " + degrees(high), CENTER);
-        dc.fillRectangle(80, 103, 60, 4);
-        dc.fillRectangle(314, 103, 60, 4);
+        dc.drawText(left + 68, 103, _text, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.fillRectangle(62, 103, 50, 4);
+        dc.fillRectangle(342, 103, 50, 4);
+    }
+
+    // Prévision à 30 min près du début de nuit, ou la plus proche si la nuit est déjà commencée ;
+    // la valeur est gardée pour toute la nuit, le temps que la prévision du soir suivant arrive
+    private function readClouds(now) {
+        var saved = Application.Storage.getValue("clouds") as Array?;  // [début de nuit, %]
+        if (saved != null && (now - saved[0] >= 14 * 3600 || saved[0] - now > 86400)) { saved = null; }
+        var late = now > _night + 1800;
+        var hours = Weather.getHourlyForecast();
+        if (hours != null && !(late && saved != null)) {
+            var best = null;
+            var gap = late ? 86400 : 1801;
+            for (var i = 0; i < hours.size(); i++) {
+                var hour = hours[i];
+                // cloudCover : absent avant l'API 5.1
+                if (hour.forecastTime == null || !(hour has :cloudCover) || hour.cloudCover == null) { continue; }
+                var distance = (hour.forecastTime.value() - _night).abs();
+                if (distance < gap) {
+                    gap = distance;
+                    best = hour.cloudCover;
+                }
+            }
+            if (best != null) {
+                Application.Storage.setValue("clouds", [_night, best]);
+                return best;
+            }
+        }
+        return saved == null ? null : saved[1];
+    }
+
+    // Tout en haut : phase de la lune, puis nuages en début de nuit, l'ensemble centré
+    private function drawNight(dc as Graphics.Dc) as Void {
+        var text = _clouds == null ? "--%" : _clouds.format("%d") + "%";
+        var left = 227 - (119 + dc.getTextWidthInPixels(text, _text)) / 2;
+        moonIcon(dc, left + 23, 46);
+        dc.setColor(_ink, Graphics.COLOR_TRANSPARENT);
+        cloudIcon(dc, left + 84, 48);
+        dc.drawText(left + 119, 47, _text, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    // Fraction du cycle lunaire : 0 = nouvelle lune, 0.5 = pleine lune.
+    // shortcut: cycle moyen (écart possible d'environ 15 h), des éphémérides si plus de précision voulue
+    private function moonPhase() {
+        var cycles = (Time.now().value() - 947182440) / 86400.0 / 29.530588853;
+        return cycles - Math.floor(cycles);
+    }
+
+    // Lune teintée, puis ombre de la phase ligne par ligne (vue de l'hémisphère nord) ;
+    // trois passes décalées adoucissent la limite et laissent deviner la partie sombre
+    private function moonIcon(dc as Graphics.Dc, x, y) as Void {
+        var phase = moonPhase();
+        var edge = Math.cos(phase * 2 * Math.PI);
+        dc.drawBitmap2(x - 23, y - 23, _moon, {:tintColor => _ink});
+        dc.setPenWidth(1);
+        dc.setAntiAlias(false);
+        dc.setStroke(Graphics.createColor(125, 0, 0, 0));
+        for (var dy = -23; dy < 23; dy++) {
+            var half = Math.sqrt(23 * 23 - (dy + 0.5) * (dy + 0.5));
+            for (var i = -1; i <= 1; i++) {
+                var from = phase < 0.5 ? -half : -half * edge + i * 2;
+                var to = phase < 0.5 ? half * edge + i * 2 : half;
+                if (to > half) { to = half; }
+                if (from < -half) { from = -half; }
+                if (to - from >= 1) {
+                    dc.drawLine(x + from, y + dy, x + to, y + dy);
+                }
+            }
+        }
+        dc.setAntiAlias(true);
     }
 
     private function degrees(celsius) as String {
@@ -504,6 +588,8 @@ class Face extends WatchUi.WatchFace {
         if (moment == null) {
             return "--:--";
         }
+        _night = moment.value() + 3600;
+        if (_night < Time.today().value()) { _night += 86400; }  // juste après minuit, le coucher renvoyé peut être celui de la veille
         var info = Time.Gregorian.info(moment, Time.FORMAT_SHORT);
         return formatTime(info.hour, info.min);
     }
